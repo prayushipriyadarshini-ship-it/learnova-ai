@@ -1,0 +1,119 @@
+{
+  "entities": {
+    "UserProfilePrivate": {
+      "title": "UserProfilePrivate",
+      "description": "Private authenticated user details containing email and setup flags. Strictly owner-only.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 180 },
+        "nickname": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "learnerType": { "type": "string", "enum": ["college", "other"] },
+        "setupComplete": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "nickname", "learnerType", "setupComplete", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public leaderboard-safe profile snapshot with nickname and academic track only (never email).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "learnerType": { "type": "string", "enum": ["college", "other"] },
+        "course": { "type": "string", "maxLength": 80 },
+        "branch": { "type": "string", "maxLength": 80 },
+        "semester": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "nickname", "learnerType", "updatedAt"]
+    },
+    "CourseSpace": {
+      "title": "CourseSpace",
+      "description": "A college student's selected course, branch, semester, and editable subject list.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "course": { "type": "string", "maxLength": 80 },
+        "branch": { "type": "string", "maxLength": 80 },
+        "semester": { "type": "string", "maxLength": 40 },
+        "syllabusSource": { "type": "string", "maxLength": 160 },
+        "subjects": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "course", "branch", "semester", "subjects", "updatedAt"]
+    },
+    "StudyMaterialMeta": {
+      "title": "StudyMaterialMeta",
+      "description": "Owner-scoped metadata mirror for an uploaded lecture PDF, TXT, image, or pasted note.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "sourceType": { "type": "string", "enum": ["pdf", "txt", "image", "notes"] },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "wordCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "title", "sourceType", "wordCount", "createdAt"]
+    },
+    "ExamPlanRecord": {
+      "title": "ExamPlanRecord",
+      "description": "Owner-scoped exam mode date, paper summary, and day-by-day study schedule.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examName": { "type": "string", "maxLength": 120 },
+        "examDate": { "type": "string", "maxLength": 32 },
+        "daysRemaining": { "type": "integer" },
+        "paperTopics": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "examDate", "updatedAt"]
+    },
+    "SkillTrackRecord": {
+      "title": "SkillTrackRecord",
+      "description": "Owner-scoped skill track diagnostic result and current learning level.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skillId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skillTitle": { "type": "string", "maxLength": 100 },
+        "level": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "score": { "type": "integer" },
+        "total": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "skillId", "skillTitle", "level", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/userProfilesPrivate/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfilePrivate" },
+      "description": "Private user account data including email. Readable and writable only by owner."
+    },
+    "/publicProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Leaderboard-safe profile without email."
+    },
+    "/courseSpaces/{uid}": {
+      "schema": { "$ref": "#/entities/CourseSpace" },
+      "description": "College course, branch, semester, and subjects for the owning student."
+    },
+    "/userMaterials/{uid}/items/{materialId}": {
+      "schema": { "$ref": "#/entities/StudyMaterialMeta" },
+      "description": "Owner-scoped material metadata mirror."
+    },
+    "/examPlans/{uid}": {
+      "schema": { "$ref": "#/entities/ExamPlanRecord" },
+      "description": "Owner-scoped exam mode configuration and paper topics."
+    },
+    "/skillProgress/{uid}/tracks/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillTrackRecord" },
+      "description": "Owner-scoped skill track diagnostic level and score."
+    }
+  }
+}

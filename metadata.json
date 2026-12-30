@@ -1,0 +1,6 @@
+{
+  "name": "Learnova AI",
+  "description": "An AI-powered study workspace for college students featuring document uploads, graded quizzes with challenge codes, 3D flashcards, step-by-step doubt solving, weak-topic analytics, interactive mind maps, and a live leaderboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- GLOBAL PRIMITIVES ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // ---------- VALIDATION BLUEPRINTS ----------
+    function isValidUserProfilePrivate(data, uid) {
+      return data.keys().hasAll(['uid', 'nickname', 'learnerType', 'setupComplete', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'nickname', 'learnerType', 'setupComplete', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == uid && data.uid == request.auth.uid
+        && (!('email' in data) || (data.email is string && data.email.size() <= 180))
+        && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 40
+        && data.learnerType in ['college', 'other']
+        && data.setupComplete is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'nickname', 'learnerType', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'nickname', 'learnerType', 'course', 'branch', 'semester', 'updatedAt'])
+        && data.uid is string && data.uid == uid && data.uid == request.auth.uid
+        && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 40
+        && data.learnerType in ['college', 'other']
+        && (!('course' in data) || (data.course is string && data.course.size() <= 80))
+        && (!('branch' in data) || (data.branch is string && data.branch.size() <= 80))
+        && (!('semester' in data) || (data.semester is string && data.semester.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourseSpace(data, uid) {
+      return data.keys().hasAll(['uid', 'course', 'branch', 'semester', 'subjects', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'course', 'branch', 'semester', 'syllabusSource', 'subjects', 'updatedAt'])
+        && data.uid is string && data.uid == uid && data.uid == request.auth.uid
+        && data.course is string && data.course.size() >= 1 && data.course.size() <= 80
+        && data.branch is string && data.branch.size() >= 1 && data.branch.size() <= 80
+        && data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40
+        && (!('syllabusSource' in data) || (data.syllabusSource is string && data.syllabusSource.size() <= 160))
+        && data.subjects is list && data.subjects.size() <= 40
+        && (data.subjects.size() == 0 || data.subjects[0] is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyMaterialMeta(data, uid, materialId) {
+      return data.keys().hasAll(['id', 'uid', 'title', 'sourceType', 'wordCount', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'title', 'sourceType', 'summary', 'wordCount', 'createdAt'])
+        && data.id is string && data.id == materialId && isValidId(data.id)
+        && data.uid is string && data.uid == uid && data.uid == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.sourceType in ['pdf', 'txt', 'image', 'notes']
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 1000))
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 500000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExamPlan(data, uid) {
+      return data.keys().hasAll(['uid', 'examDate', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'examName', 'examDate', 'daysRemaining', 'paperTopics', 'updatedAt'])
+        && data.uid is string && data.uid == uid && data.uid == request.auth.uid
+        && (!('examName' in data) || (data.examName is string && data.examName.size() <= 120))
+        && data.examDate is string && data.examDate.size() >= 8 && data.examDate.size() <= 32
+        && (!('daysRemaining' in data) || (data.daysRemaining is int && data.daysRemaining >= 0 && data.daysRemaining <= 1000))
+        && (!('paperTopics' in data) || (data.paperTopics is list && data.paperTopics.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSkillTrackRecord(data, uid, skillId) {
+      return data.keys().hasAll(['uid', 'skillId', 'skillTitle', 'level', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'skillId', 'skillTitle', 'level', 'score', 'total', 'updatedAt'])
+        && data.uid is string && data.uid == uid && data.uid == request.auth.uid
+        && data.skillId is string && data.skillId == skillId && isValidId(data.skillId)
+        && data.skillTitle is string && data.skillTitle.size() >= 1 && data.skillTitle.size() <= 100
+        && data.level in ['beginner', 'intermediate', 'advanced']
+        && (!('score' in data) || (data.score is int && data.score >= 0 && data.score <= 100))
+        && (!('total' in data) || (data.total is int && data.total >= 0 && data.total <= 100))
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- PRIVATE USER PROFILES (PII ISOLATED) ----------
+    match /userProfilesPrivate/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(uid) && isOwner(uid)
+        && isValidUserProfilePrivate(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && isOwner(uid)
+        && isValidUserProfilePrivate(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'nickname', 'learnerType', 'setupComplete', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(uid) && isOwner(uid);
+    }
+
+    // ---------- PUBLIC PROFILES (NICKNAME + TRACK ONLY, NEVER EMAIL) ----------
+    match /publicProfiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid);
+      allow list: if isSignedIn() && resource.data.uid is string;
+      allow create: if isVerified() && isValidId(uid) && isOwner(uid)
+        && isValidPublicProfile(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && isOwner(uid)
+        && isValidPublicProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'learnerType', 'course', 'branch', 'semester', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(uid) && isOwner(uid);
+    }
+
+    // ---------- COLLEGE COURSE SPACES (OWNER ONLY) ----------
+    match /courseSpaces/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(uid) && isOwner(uid)
+        && isValidCourseSpace(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && isOwner(uid)
+        && isValidCourseSpace(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['course', 'branch', 'semester', 'syllabusSource', 'subjects', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(uid) && isOwner(uid);
+    }
+
+    // ---------- USER STUDY MATERIALS METADATA (OWNER ONLY) ----------
+    match /userMaterials/{uid}/items/{materialId} {
+      allow get: if isValidId(uid) && isValidId(materialId) && isOwner(uid);
+      allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+      allow create: if isVerified() && isValidId(uid) && isValidId(materialId) && isOwner(uid)
+        && isValidStudyMaterialMeta(incoming(), uid, materialId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && isValidId(materialId) && isOwner(uid)
+        && isValidStudyMaterialMeta(incoming(), uid, materialId)
+        && incoming().uid == existing().uid
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'wordCount']);
+      allow delete: if isVerified() && isValidId(uid) && isValidId(materialId) && isOwner(uid);
+    }
+
+    // ---------- EXAM PLANS (OWNER ONLY) ----------
+    match /examPlans/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(uid) && isOwner(uid)
+        && isValidExamPlan(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && isOwner(uid)
+        && isValidExamPlan(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['examName', 'examDate', 'daysRemaining', 'paperTopics', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(uid) && isOwner(uid);
+    }
+
+    // ---------- SKILL TRACK PROGRESS (OWNER ONLY) ----------
+    match /skillProgress/{uid}/tracks/{skillId} {
+      allow get: if isValidId(uid) && isValidId(skillId) && isOwner(uid);
+      allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+      allow create: if isVerified() && isValidId(uid) && isValidId(skillId) && isOwner(uid)
+        && isValidSkillTrackRecord(incoming(), uid, skillId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && isValidId(skillId) && isOwner(uid)
+        && isValidSkillTrackRecord(incoming(), uid, skillId)
+        && incoming().uid == existing().uid
+        && incoming().skillId == existing().skillId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['skillTitle', 'level', 'score', 'total', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(uid) && isValidId(skillId) && isOwner(uid);
+    }
+
+    // Connection check document (denied safely)
+    match /test/connection {
+      allow read, write: if false;
+    }
+  }
+}
